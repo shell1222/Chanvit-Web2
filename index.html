@@ -289,11 +289,21 @@
         <div class="field"><label>บ่อ</label><input id="pond" placeholder="เช่น บ่อ 7" required></div>
         <div class="field"><label>ผู้ประมูล / แพ</label><input id="buyer" placeholder="ชื่อผู้ประมูล" required></div>
       </div>
+      <div class="field"><label>สถานที่ขาย</label><input id="place" placeholder="เช่น แพ/ตลาด/ที่บ่อ"></div>
       <div class="row2">
-        <div class="field"><label>ขนาดกุ้ง (ตัว/กก.)</label><input id="size" type="number" inputmode="decimal" step="any" min="0" placeholder="เช่น 40"></div>
-        <div class="field"><label>น้ำหนัก (กก.)</label><input id="weight" type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"></div>
+        <div class="field"><label>ขนาดกุ้ง (ตัว/กก.)</label><input id="size" type="number" inputmode="decimal" step="any" min="0" placeholder="เช่น 60"></div>
+        <div class="field"><label>เบอร์กุ้ง</label><select id="grade">
+          <option value="">ไม่ระบุ</option>
+          <option value="0">เบอร์ 0 – กุ้งตัวใหญ่ (คัดแยก)</option>
+          <option value="1">เบอร์ 1 – ไซส์ปกติ</option>
+          <option value="2">เบอร์ 2 – ตัวแตกไซส์</option>
+          <option value="3">เบอร์ 3 – ตัวแตกไซส์ (มากกว่า 1)</option>
+        </select></div>
       </div>
-      <div class="field"><label>ราคาประมูล (บาท/กก.)</label><input id="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"></div>
+      <div class="row2">
+        <div class="field"><label>น้ำหนัก (กก.)</label><input id="weight" type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"></div>
+        <div class="field"><label>ราคาประมูล (บาท/กก.)</label><input id="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"></div>
+      </div>
       <div class="total-box"><span>รวมเป็นเงิน</span><b id="total">0 บาท</b></div>
       <div class="field"><label>หมายเหตุ</label><textarea id="note" rows="2" placeholder="ถ้ามี"></textarea></div>
       <button class="btn full" type="submit"><i class="ti ti-device-floppy"></i> บันทึก</button>
@@ -359,12 +369,14 @@
       await col.add({
         date: $('date').value,
         pond: $('pond').value.trim(), buyer: $('buyer').value.trim(),
+        place: $('place').value.trim(),
         size: $('size').value ? Number($('size').value) : null,
+        grade: $('grade').value === '' ? null : Number($('grade').value),
         weight: Number($('weight').value), price: Number($('price').value),
         note: $('note').value.trim(),
         createdAt: Date.now()
       });
-      ['size','weight','price','note'].forEach(id => $(id).value = '');
+      ['weight','price','note'].forEach(id => $(id).value = '');
       calc(); toast('บันทึกแล้ว');
     } catch(err){ alert('บันทึกไม่สำเร็จ: ' + err.message); }
     btn.disabled = false;
@@ -448,7 +460,8 @@
     $('sDate').textContent = thaiDate($('date').value);
     $('sEntries').innerHTML = rows.length ? rows.map(x => `<div class="entry"><div class="main">
         <div class="top"><span>${esc(x.buyer)}</span><span class="amt">${fmt(x.weight * x.price)} ฿</span></div>
-        <div class="meta">${x.size ? 'ขนาด ' + fmt(x.size) + ' ตัว/กก. · ' : ''}${fmt(x.weight)} กก. × ${fmt(x.price)} บาท</div>
+        <div class="meta">${x.size ? 'ขนาด ' + fmt(x.size) + ' ตัว/กก. · ' : ''}${x.grade != null ? 'เบอร์ ' + x.grade + ' · ' : ''}${fmt(x.weight)} กก. × ${fmt(x.price)} บาท</div>
+        ${x.place ? `<div class="meta"><i class="ti ti-map-pin"></i> ${esc(x.place)}</div>` : ''}
         ${x.note ? `<div class="meta">${esc(x.note)}</div>` : ''}
       </div><button class="del" onclick="delEntry('${x.id}')" aria-label="ลบ"><i class="ti ti-trash"></i></button></div>`).join('')
       : '<div class="empty">ไม่มีรายการประมูล</div>';
