@@ -87,6 +87,10 @@
   .entry .meta{font-size:13px;color:var(--text-secondary);margin-top:4px;}
   .entry .amt{color:var(--primary-dark);white-space:nowrap;}
   .del{border:none;background:var(--danger-light);color:var(--danger);border-radius:8px;width:32px;height:32px;cursor:pointer;flex-shrink:0;}
+  .acts{display:flex;gap:6px;flex-shrink:0;}
+  .edit{border:none;background:var(--primary-light);color:var(--primary);border-radius:8px;width:32px;height:32px;cursor:pointer;flex-shrink:0;}
+  .editbar{display:flex;justify-content:space-between;align-items:center;background:var(--primary-light);color:var(--primary-dark);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:14px;font-weight:600;}
+  .editbar button{border:1px solid var(--primary);background:var(--card);color:var(--primary);border-radius:8px;padding:5px 12px;font-family:inherit;font-weight:600;cursor:pointer;}
   .empty{text-align:center;color:var(--text-secondary);font-size:14px;padding:16px 0;}
   [hidden]{display:none !important;}
   .presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
@@ -293,6 +297,7 @@
   <div class="card">
     <h2><i class="ti ti-gavel"></i> ลงข้อมูลการประมูลกุ้ง</h2>
     <form id="form" onsubmit="addEntry(event)">
+      <div class="editbar" id="editBar" hidden><span><i class="ti ti-pencil"></i> กำลังแก้ไขรายการ</span><button type="button" onclick="cancelEdit()">ยกเลิก</button></div>
       <div class="row2">
         <div class="field"><label>บ่อ</label><input id="pond" placeholder="เช่น บ่อ 7" required></div>
         <div class="field"><label>ผู้ประมูล / แพ</label><input id="buyer" placeholder="ชื่อผู้ประมูล" required></div>
@@ -310,7 +315,7 @@
       <div id="gradeRows"></div>
       <div class="total-box"><span>รวมเป็นเงิน</span><b id="total">0 บาท</b></div>
       <div class="field"><label>หมายเหตุ</label><textarea id="note" rows="2" placeholder="ถ้ามี"></textarea></div>
-      <button class="btn full" type="submit"><i class="ti ti-device-floppy"></i> บันทึก</button>
+      <button class="btn full" type="submit" id="saveBtn"><i class="ti ti-device-floppy"></i> บันทึก</button>
     </form>
   </div>
 
@@ -371,6 +376,9 @@
   }
   function toggleGrade(g){
     saveGVals();
+    // ย้ายค่าที่กรอกในช่อง "ไม่ระบุเบอร์" ไปยังเบอร์แรกที่เลือก (และกลับคืนเมื่อเอาเบอร์สุดท้ายออก)
+    if(!grades.length && gVals.none && !gVals[g]){ gVals[g] = gVals.none; delete gVals.none; }
+    else if(grades.length === 1 && grades[0] === g && !gVals.none){ gVals.none = gVals[g]; }
     grades = grades.includes(g) ? grades.filter(x => x !== g) : [...grades, g].sort();
     renderGradeRows();
   }
@@ -414,10 +422,15 @@
         note: $('note').value.trim()
       };
       const batch = db.batch(), now = Date.now();
-      readGradeRows().forEach((r, i) => batch.set(col.doc(), { ...base, ...r, createdAt: now + i }));
+      readGradeRows().forEach((r, i) => {
+        // ตอนแก้ไข: แถวแรกเขียนทับรายการเดิม แถวที่เพิ่มมาบันทึกเป็นรายการใหม่
+        if(i === 0 && editId) batch.update(col.doc(editId), { ...base, ...r });
+        else batch.set(col.doc(), { ...base, ...r, createdAt: now + i });
+      });
       await batch.commit();
+      const wasEdit = !!editId;
       $('note').value = ''; grades = []; gVals = {};
-      renderGradeRows(); toast('บันทึกแล้ว');
+      setEditMode(null); renderGradeRows(); toast(wasEdit ? 'แก้ไขแล้ว' : 'บันทึกแล้ว');
     } catch(err){ alert('บันทึกไม่สำเร็จ: ' + err.message); }
     btn.disabled = false;
   }
@@ -504,7 +517,7 @@
         ${x.place ? `<div class="meta"><i class="ti ti-map-pin"></i> ${esc(x.place)}</div>` : ''}
         ${x.factory ? `<div class="meta"><i class="ti ti-building-factory-2"></i> โรงงาน: ${esc(x.factory)}</div>` : ''}
         ${x.note ? `<div class="meta">${esc(x.note)}</div>` : ''}
-      </div><button class="del" onclick="delEntry('${x.id}')" aria-label="ลบ"><i class="ti ti-trash"></i></button></div>`).join('')
+      </div><div class="acts"><button class="edit" onclick="editEntry('${x.id}')" aria-label="แก้ไข"><i class="ti ti-pencil"></i></button><button class="del" onclick="delEntry('${x.id}')" aria-label="ลบ"><i class="ti ti-trash"></i></button></div></div>`).join('')
       : '<div class="empty">ไม่มีรายการประมูล</div>';
     calcNet();
   }
@@ -527,6 +540,30 @@
       toast('บันทึกต้นทุนแล้ว');
     } catch(err){ alert('บันทึกไม่สำเร็จ: ' + err.message); }
     btn.disabled = false;
+  }
+
+  // ===== แก้ไขรายการประมูล: ดึงข้อมูลขึ้นฟอร์มด้านบน =====
+  let editId = null;
+  function setEditMode(id){
+    editId = id;
+    $('editBar').hidden = !id;
+    $('saveBtn').innerHTML = id ? '<i class="ti ti-device-floppy"></i> บันทึกการแก้ไข' : '<i class="ti ti-device-floppy"></i> บันทึก';
+  }
+  function editEntry(id){
+    const x = items.find(i => i.id === id); if(!x) return;
+    $('pond').value = x.pond || ''; $('buyer').value = x.buyer || '';
+    $('place').value = x.place || ''; $('size').value = x.size ?? '';
+    $('note').value = x.note || '';
+    const k = x.grade == null ? 'none' : String(x.grade);
+    grades = x.grade == null ? [] : [x.grade];
+    gVals = { [k]: { weight: x.weight ?? '', price: x.price ?? '', factory: x.factory || '' } };
+    renderGradeRows(); setEditMode(id);
+    closeSheet();
+    $('form').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+  function cancelEdit(){
+    ['buyer','place','size','note'].forEach(i => $(i).value = '');
+    grades = []; gVals = {}; renderGradeRows(); setEditMode(null);
   }
 
   function addForPond(){
