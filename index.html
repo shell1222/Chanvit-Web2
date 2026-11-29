@@ -91,6 +91,14 @@
   [hidden]{display:none !important;}
   .presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
   .pchip{padding:7px 13px;border-radius:999px;border:1px solid var(--border);background:var(--card);font-family:inherit;font-size:13px;font-weight:600;color:var(--text-secondary);cursor:pointer;}
+  .gchips{display:flex;gap:8px;}
+  .gchip{flex:1;padding:9px 0;border-radius:10px;border:1px solid var(--border);background:var(--card);font-family:inherit;font-size:16px;font-weight:700;color:var(--text-secondary);cursor:pointer;}
+  .gchip.active{background:var(--brand-light);border-color:var(--brand);color:var(--brand-dark);}
+  .grow{border:1px solid var(--border);border-radius:12px;padding:10px 12px 0;margin-bottom:12px;background:#fcfdfc;}
+  .grow .gt{font-size:13px;font-weight:700;color:var(--brand-dark);margin-bottom:8px;display:flex;justify-content:space-between;}
+  .grow .gt span{color:var(--primary-dark);font-weight:600;}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
+  @media (max-width:420px){.row3{grid-template-columns:1fr 1fr;}.row3 .field:last-child{grid-column:1/-1;}}
   .pchip.active{background:var(--brand-light);border-color:var(--brand);color:var(--brand-dark);}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;}
   @media (max-width:520px){.kpis{grid-template-columns:repeat(2,1fr);}}
@@ -290,20 +298,16 @@
         <div class="field"><label>ผู้ประมูล / แพ</label><input id="buyer" placeholder="ชื่อผู้ประมูล" required></div>
       </div>
       <div class="field"><label>สถานที่ขาย</label><input id="place" placeholder="เช่น แพ/ตลาด/ที่บ่อ"></div>
-      <div class="row2">
-        <div class="field"><label>ขนาดกุ้ง (ตัว/กก.)</label><input id="size" type="number" inputmode="decimal" step="any" min="0" placeholder="เช่น 60"></div>
-        <div class="field"><label>เบอร์กุ้ง</label><select id="grade">
-          <option value="">-</option>
-          <option value="0">0</option>
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="3">3</option>
-        </select></div>
+      <div class="field"><label>ขนาดกุ้ง (ตัว/กก.)</label><input id="size" type="number" inputmode="decimal" step="any" min="0" placeholder="เช่น 60"></div>
+      <div class="field"><label>เบอร์กุ้ง (เลือกได้หลายเบอร์)</label>
+        <div class="gchips" id="gradeChips">
+          <button type="button" class="gchip" data-g="0" onclick="toggleGrade(0)">0</button>
+          <button type="button" class="gchip" data-g="1" onclick="toggleGrade(1)">1</button>
+          <button type="button" class="gchip" data-g="2" onclick="toggleGrade(2)">2</button>
+          <button type="button" class="gchip" data-g="3" onclick="toggleGrade(3)">3</button>
+        </div>
       </div>
-      <div class="row2">
-        <div class="field"><label>น้ำหนัก (กก.)</label><input id="weight" type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"></div>
-        <div class="field"><label>ราคาประมูล (บาท/กก.)</label><input id="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"></div>
-      </div>
+      <div id="gradeRows"></div>
       <div class="total-box"><span>รวมเป็นเงิน</span><b id="total">0 บาท</b></div>
       <div class="field"><label>หมายเหตุ</label><textarea id="note" rows="2" placeholder="ถ้ามี"></textarea></div>
       <button class="btn full" type="submit"><i class="ti ti-device-floppy"></i> บันทึก</button>
@@ -360,24 +364,60 @@
   function toISO(d){ const z = new Date(d.getTime() - d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
   function shiftDate(n){ const d = new Date($('date').value + 'T00:00'); d.setDate(d.getDate()+n); $('date').value = toISO(d); render(); }
 
-  function calc(){ $('total').textContent = fmt(($('weight').value||0) * ($('price').value||0)) + ' บาท'; }
+  // ===== เบอร์กุ้ง: เลือกแล้วมีช่อง น้ำหนัก / ราคา / โรงงาน ของแต่ละเบอร์ =====
+  let grades = [], gVals = {};
+  function saveGVals(){
+    document.querySelectorAll('#gradeRows input').forEach(i => { (gVals[i.dataset.k] = gVals[i.dataset.k] || {})[i.dataset.f] = i.value; });
+  }
+  function toggleGrade(g){
+    saveGVals();
+    grades = grades.includes(g) ? grades.filter(x => x !== g) : [...grades, g].sort();
+    renderGradeRows();
+  }
+  function renderGradeRows(){
+    document.querySelectorAll('.gchip').forEach(b => b.classList.toggle('active', grades.includes(Number(b.dataset.g))));
+    const keys = grades.length ? grades.map(String) : ['none'];
+    const inp = (k, f, label, attrs) => `<div class="field"><label>${label}</label><input data-k="${k}" data-f="${f}" value="${esc((gVals[k]||{})[f]||'')}" ${attrs}></div>`;
+    const num = 'type="number" inputmode="decimal" step="any" min="0" placeholder="0" required oninput="calc()"';
+    $('gradeRows').innerHTML = keys.map(k => `<div class="grow">
+      <div class="gt">${k === 'none' ? 'ไม่ระบุเบอร์' : 'เบอร์ ' + k}<span id="sub_${k}"></span></div>
+      <div class="row3">
+        ${inp(k, 'weight', 'น้ำหนัก (กก.)', num)}
+        ${inp(k, 'price', 'ราคา (บาท/กก.)', num)}
+        ${inp(k, 'factory', 'โรงงาน', 'placeholder="ชื่อโรงงาน"')}
+      </div></div>`).join('');
+    calc();
+  }
+  function readGradeRows(){
+    const rows = {};
+    document.querySelectorAll('#gradeRows input').forEach(i => { (rows[i.dataset.k] = rows[i.dataset.k] || {})[i.dataset.f] = i.value; });
+    return Object.entries(rows).map(([k, r]) => ({ grade: k === 'none' ? null : Number(k), weight: Number(r.weight)||0, price: Number(r.price)||0, factory: (r.factory||'').trim() }));
+  }
+  function calc(){
+    let t = 0;
+    readGradeRows().forEach(r => {
+      const s = r.weight * r.price; t += s;
+      const el = $('sub_' + (r.grade == null ? 'none' : r.grade)); if(el) el.textContent = s ? fmt(s) + ' บาท' : '';
+    });
+    $('total').textContent = fmt(t) + ' บาท';
+  }
 
   async function addEntry(e){
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true;
     try {
-      await col.add({
+      const base = {
         date: $('date').value,
         pond: $('pond').value.trim(), buyer: $('buyer').value.trim(),
         place: $('place').value.trim(),
         size: $('size').value ? Number($('size').value) : null,
-        grade: $('grade').value === '' ? null : Number($('grade').value),
-        weight: Number($('weight').value), price: Number($('price').value),
-        note: $('note').value.trim(),
-        createdAt: Date.now()
-      });
-      ['weight','price','note'].forEach(id => $(id).value = '');
-      calc(); toast('บันทึกแล้ว');
+        note: $('note').value.trim()
+      };
+      const batch = db.batch(), now = Date.now();
+      readGradeRows().forEach((r, i) => batch.set(col.doc(), { ...base, ...r, createdAt: now + i }));
+      await batch.commit();
+      $('note').value = ''; grades = []; gVals = {};
+      renderGradeRows(); toast('บันทึกแล้ว');
     } catch(err){ alert('บันทึกไม่สำเร็จ: ' + err.message); }
     btn.disabled = false;
   }
@@ -462,6 +502,7 @@
         <div class="top"><span>${esc(x.buyer)}</span><span class="amt">${fmt(x.weight * x.price)} ฿</span></div>
         <div class="meta">${x.size ? 'ขนาด ' + fmt(x.size) + ' ตัว/กก. · ' : ''}${x.grade != null ? 'เบอร์ ' + x.grade + ' · ' : ''}${fmt(x.weight)} กก. × ${fmt(x.price)} บาท</div>
         ${x.place ? `<div class="meta"><i class="ti ti-map-pin"></i> ${esc(x.place)}</div>` : ''}
+        ${x.factory ? `<div class="meta"><i class="ti ti-building-factory-2"></i> โรงงาน: ${esc(x.factory)}</div>` : ''}
         ${x.note ? `<div class="meta">${esc(x.note)}</div>` : ''}
       </div><button class="del" onclick="delEntry('${x.id}')" aria-label="ลบ"><i class="ti ti-trash"></i></button></div>`).join('')
       : '<div class="empty">ไม่มีรายการประมูล</div>';
@@ -705,6 +746,7 @@
 
   $('date').value = toISO(new Date());
   $('iDate').value = toISO(new Date());
+  renderGradeRows();
   render();
   preset('month');
 </script>
